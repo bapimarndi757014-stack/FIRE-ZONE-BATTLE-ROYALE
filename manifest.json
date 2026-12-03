@@ -24,5 +24,25 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "./screenshots/lobby.png",
+      "sizes": "1604x720",
+      "type": "image/png",
+      "form_factor": "narrow"
+    },
+    {
+      "src": "./screenshots/gameplay.png",
+      "sizes": "720x1604",
+      "type": "image/png",
+      "form_factor": "narrow"
+    },
+    {
+      "src": "./screenshots/topup.png",
+      "sizes": "720x1604",
+      "type": "image/png",
+      "form_factor": "narrow"
+    }
   ]
 }
