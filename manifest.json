@@ -27,19 +27,19 @@
   ],
   "screenshots": [
     {
-      "src": "./screenshots/lobby.png",
+      "src": "./Screenshot_20261203-073744.png/lobby.png",
       "sizes": "1604x720",
       "type": "image/png",
       "form_factor": "narrow"
     },
     {
-      "src": "./screenshots/gameplay.png",
+      "src": "./Screenshot_20261203-073816.png/gameplay.png",
       "sizes": "720x1604",
       "type": "image/png",
       "form_factor": "narrow"
     },
     {
-      "src": "./screenshots/topup.png",
+      "src": "./Screenshot_20261203-073826.png/topup.png",
       "sizes": "720x1604",
       "type": "image/png",
       "form_factor": "narrow"
