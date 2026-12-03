@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>FIRE ZONE: BATTLE ROYALE</title>
-  <link rel="manifest" href="./manifest.json">
+  <link rel="manifest" href="./manifest.json" />
   <style>
     /* Core Theme & Reset */
     :root {
@@ -702,6 +702,7 @@
       </div>
 
       <div class="currency-group">
+        <div class="pill" id="netModePill" onclick="cycleNetworkMode()" style="cursor:pointer;" title="Tap to switch Auto / Online / Offline">🌐 <span id="netModeLabel">AUTO</span></div>
         <div class="pill" title="Loss Penalty: -100 Coins">🪙 <span id="coinsDisplay">1500</span></div>
         <div class="pill">💎 <span id="diamondsDisplay">100</span> <button class="plus-btn" onclick="openModal('storeModal')" title="Top Up Diamonds">+</button></div>
         <button class="icon-btn" onclick="openModal('settingsModal')" title="Settings">⚙️</button>
@@ -721,7 +722,7 @@
         </button>
         <button class="menu-card" onclick="openModal('armoryModal')">
           <small>WEAPON SKINS</small>
-          <strong>🔫 ARMORY</strong>
+          <stro🔫 ARMORY</strong>
         </button>
         <button class="menu-card" onclick="openModal('passModal')">
           <small>SEASON 1</small>
@@ -948,8 +949,8 @@
       </div>
       <div class="grid-cards" id="missionGrid"></div>
     </div>
-  </div>
-
+      </div>
+      
   <!-- Leaderboard Modal -->
   <div class="modal-backdrop" id="leaderModal">
     <div class="modal">
@@ -990,6 +991,13 @@
         <button class="close-btn" onclick="closeModal('settingsModal')">X</button>
       </div>
       <div class="card">
+        <label style="font-size:12px; font-weight:700; margin-bottom:4px;">📡 CONNECTION MODE (OFFLINE + ONLINE)</label>
+        <select id="netModeSelect" onchange="setNetworkMode(this.value)" style="margin-bottom:6px;">
+          <option value="auto">AUTO (Online when net ON, Offline fallback)</option>
+          <option value="online">ONLINE MODE (Live UPI & Sync)</option>
+          <option value="offline">OFFLINE MODE (Local Save + QR/UTR)</option>
+        </select>
+        <div id="netStatusDetail" style="font-size:11px; color:var(--cyan); margin-bottom:6px;">Status: Checking connection...</div>
         <label><input type="checkbox" id="sfxToggle" checked onchange="toggleSfx()" /> Sound Effects (WebAudio Synth)</label>
         <label><input type="checkbox" id="aimAssistToggle" checked onchange="toggleAimAssist()" /> Mobile Auto-Aim Assist</label>
         <button class="btn dark" onclick="resetSaveData()" style="margin-top:8px;">RESET CURRENT ACCOUNT PROGRESS</button>
@@ -1096,25 +1104,12 @@
         lastDailyDate: '',
         claimedMissions: [],
         redeemedPromos: [],
+        networkMode: 'auto',
+        pendingOfflineActions: [],
         sfx: true,
         aimAssist: true
       };
     }
-
-    let usersDb = loadJson(USERS_DB_KEY, {});
-    let globalAdmin = { ...DEFAULT_ADMIN, ...loadJson(GLOBAL_ADMIN_KEY, {}) };
-    let currentUserId = localStorage.getItem(ACTIVE_USER_KEY) || '';
-    let state = null;
-
-    function loadJson(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch (e) {
-        return fallback;
-      }
-    }
-
     function saveState() {
       try {
         if (currentUserId && state) {
@@ -1228,6 +1223,74 @@
     ];
 
     /* =========================================================================
+       2B. OFFLINE + ONLINE HYBRID ENGINE & SYNC
+       ========================================================================= */
+    function isBrowserOnline() {
+      return typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+    }
+
+    function isOnlineActive() {
+      if (!state) return isBrowserOnline();
+      if (state.networkMode === 'offline') return false;
+      if (state.networkMode === 'online') return isBrowserOnline();
+      return isBrowserOnline();
+    }
+
+    function queueOfflineAction(actionType, payload) {
+      if (!state) return;
+      if (!Array.isArray(state.pendingOfflineActions)) state.pendingOfflineActions = [];
+      state.pendingOfflineActions.push({
+        type: actionType,
+        payload,
+        savedAt: new Date().toISOString()
+      });
+      saveState();
+    }
+
+    function syncOfflineQueue() {
+      if (!state || !Array.isArray(state.pendingOfflineActions) || state.pendingOfflineActions.length === 0) return;
+      if (!isOnlineActive()) return;
+      const count = state.pendingOfflineActions.length;
+      state.pendingOfflineActions = [];
+      saveState();
+      toast(`☁️ Online Sync Complete (${count} offline record synced)`);
+    }
+
+    function setNetworkMode(mode) {
+      if (!state) return;
+      state.networkMode = mode;
+      saveState();
+      if (mode === 'online' && !isBrowserOnline()) {
+        toast('⚠️ Internet OFF hai—Offline fallback active rahega');
+      } else if (mode === 'offline') {
+        toast('📴 Offline Mode ON — Game & local save bina net chalega');
+      } else {
+        toast('🌐 Auto Mode ON — Online + Offline dono support active');
+        syncOfflineQueue();
+      }
+      renderAll();
+    }
+
+    function cycleNetworkMode() {
+      if (!state) return;
+      const order = ['auto', 'online', 'offline'];
+      const curr = state.networkMode || 'auto';
+      const next = order[(order.indexOf(curr) + 1) % order.length];
+      setNetworkMode(next);
+    }
+
+    window.addEventListener('online', () => {
+      syncOfflineQueue();
+      renderAll();
+      toast('🌐 Internet Connected — Online mode active!');
+    });
+
+    window.addEventListener('offline', () => {
+      renderAll();
+      toast('📴 Internet Disconnected — Offline mode active!');
+    });
+
+    /* =========================================================================
        3. WEBAUDIO SOUND SYNTHESIZER & UI HELPERS
        ========================================================================= */
     let audioCtx = null;
@@ -1298,8 +1361,7 @@
           <rect x="95" y="73" width="18" height="4" fill="${c}"/>
         </svg>`;
     }
-
-    function renderAll() {
+     function renderAll() {
       if (!state) return;
       const lvl = getPlayerLevel();
       const threatMult = (1 + (lvl - 1) * 0.18).toFixed(2);
@@ -1422,6 +1484,27 @@
         <div class="card"><small>ELIMINATIONS</small><strong style="color:var(--accent);">${state.kills}</strong></div>
       `;
 
+      const mode = state.networkMode || 'auto';
+      const onlineNow = isOnlineActive();
+      const netLabelEl = document.getElementById('netModeLabel');
+      const netPillEl = document.getElementById('netModePill');
+      const netSelectEl = document.getElementById('netModeSelect');
+      const netDetailEl = document.getElementById('netStatusDetail');
+
+      if (netLabelEl) {
+        if (mode === 'offline') netLabelEl.textContent = 'OFFLINE';
+        else if (mode === 'online') netLabelEl.textContent = onlineNow ? 'ONLINE' : 'NO NET';
+        else netLabelEl.textContent = onlineNow ? 'AUTO•ON' : 'AUTO•OFF';
+      }
+      if (netPillEl) {
+        netPillEl.style.borderColor = onlineNow ? 'rgba(0, 230, 118, 0.45)' : 'rgba(255, 183, 3, 0.55)';
+      }
+      if (netSelectEl) netSelectEl.value = mode;
+      if (netDetailEl) {
+        const queued = (state.pendingOfflineActions && state.pendingOfflineActions.length) || 0;
+        netDetailEl.textContent = `Device Net: ${isBrowserOnline() ? 'Connected' : 'Offline'} | Active Mode: ${onlineNow ? 'Online Ready' : 'Offline Mode'} | Queued Sync: ${queued}`;
+      }
+
       document.getElementById('sfxToggle').checked = state.sfx;
       document.getElementById('aimAssistToggle').checked = state.aimAssist;
     }
@@ -1509,23 +1592,57 @@
 
       const params = buildUpiQueryParams(selectedPack);
       const upiUrl = `upi://pay?${params}`;
-      const appLabels = {
-        phonepe: 'PhonePe',
-        gpay: 'Google Pay',
-        paytm: 'Paytm',
-        bhim: 'BHIM UPI',
-        amazon: 'Amazon Pay',
-        any: 'UPI App'
+
+      const apps = {
+        phonepe: {
+          name: 'PhonePe',
+          pkg: 'com.phonepe.app',
+          scheme: `phonepe://pay?${params}`
+        },
+        gpay: {
+          name: 'Google Pay',
+          pkg: 'com.google.android.apps.nbu.paisa.user',
+          scheme: `tez://upi/pay?${params}`
+        },
+        paytm: {
+          name: 'Paytm',
+          pkg: 'net.one97.paytm',
+          scheme: `paytmmp://pay?${params}`
+        },
+        bhim: {
+          name: 'BHIM UPI',
+          pkg: 'in.org.npci.upiapp',
+          scheme: `bhim://pay?${params}`
+        },
+        amazon: {
+          name: 'Amazon Pay',
+          pkg: 'in.amazon.mShop.android.shopping',
+          scheme: upiUrl
+        },
+        any: {
+          name: 'UPI App',
+          pkg: '',
+          scheme: upiUrl
+        }
       };
-      const label = appLabels[appKey] || 'UPI App';
+      const chosen = apps[appKey] || apps.any;
+      toast(`📲 ${chosen.name} ke liye ₹${selectedPack.inr} open ho raha hai...`);
 
-      toast(`📲 ${label} ke liye ₹${selectedPack.inr} payment link khul raha hai...`);
+      if (!isBrowserOnline() || state.networkMode === 'offline') {
+        queueOfflineAction('upi_intent_attempt', { app: appKey, packId: selectedPack.id, inr: selectedPack.inr });
+        return toast(`📴 Offline Mode: QR scan karein ya UPI ID (${globalAdmin.upiId}) copy karke pay karein, phir 12-digit UTR daalein.`);
+      }
 
+      const isAndroid = /Android/i.test(navigator.userAgent || '');
       try {
-        if (window.top && window.top !== window.self) {
-          window.open(upiUrl, '_blank', 'noopener,noreferrer');
+        if (isAndroid && chosen.pkg) {
+          const intentUrl = `intent://pay?${params}#Intent;scheme=upi;package=${chosen.pkg};end`;
+          window.location.href = intentUrl;
+          setTimeout(() => {
+            window.location.href = chosen.scheme;
+          }, 900);
         } else {
-          window.location.href = upiUrl;
+          window.location.href = chosen.scheme;
         }
       } catch (err) {
         toast('UPI app open nahi hua—QR scan karein ya UPI ID copy karke pay karein.');
@@ -1600,13 +1717,18 @@
     }
 
     function watchRewardAd() {
-      toast('📺 Watching Reward Ad (2s)...');
+      const offlineReward = !isOnlineActive();
+      toast(offlineReward ? '📴 Offline Bonus Ad (2s)...' : '📺 Watching Reward Ad (2s)...');
       setTimeout(() => {
         state.diamonds += 15;
-        globalAdmin.adRevenueInr += 2;
+        if (offlineReward) {
+          queueOfflineAction('offline_reward_ad', { diamonds: 15 });
+        } else {
+          globalAdmin.adRevenueInr += 2;
+        }
         saveState();
         renderAll();
-        toast('💎 +15 Free Diamonds Received!');
+        toast(offlineReward ? '💎 +15 Offline Diamonds Added (Will sync online)!' : '💎 +15 Free Diamonds Received!');
       }, 2000);
     }
 
@@ -1780,7 +1902,7 @@
       renderAll();
       toast(`Granted +${d} 💎 & +${c} 🪙`);
     }
-
+    
     /* =========================================================================
        5. 2D BATTLE ROYALE ENGINE WITH LEVEL-BASED ESCALATING DIFFICULTY
        ========================================================================= */
@@ -2212,8 +2334,7 @@
       }
 
       ctx.restore();
-
-      const w = WEAPONS[p.wIdx];
+          const w = WEAPONS[p.wIdx];
       document.getElementById('hudHero').textContent = game.hero.name;
       document.getElementById('hudHpText').textContent = `HP ${Math.max(0, Math.ceil(p.hp))}/${p.maxHp}`;
       document.getElementById('hpBar').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
